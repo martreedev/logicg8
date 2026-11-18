@@ -127,7 +127,8 @@ Click **Draw mode** in the toolbar. Use the pencil, line and text tools
    `C.` (or a line starting with "Therefore") for the conclusion.
 2. Select a phrase, press **Ctrl + B** (or right-click → **Assign to variable…**),
    and type a name (`P`) — or `¬P` (`!P`, `~P`) if the phrase denies P. Existing
-   variables appear as one-click chips.
+   variables appear as one-click chips; use the **arrow keys** to highlight one
+   and **Enter** to assign it.
 3. Include or leave the connective words around your selections — *if,
    then, only if, or, and, unless, not* (or the symbols) become ⇒ ∨ ∧ ¬.
 

@@ -325,6 +325,7 @@
   let currentVarRanges = [];
   let formalOpen = false;
   let pendingAssign = null;
+  let assignChipIndex = -1;
   let contextMenuState = null;
   let autocorrecting = false;
   let ctrlHeld = false;
@@ -3695,6 +3696,32 @@
     return 'PQRSTUVWXYZABCDEFGHJKLMNO'.split('').find((n) => !used.has(n)) || '';
   }
 
+  // Existing variables are offered as chips; arrow keys move a highlight
+  // between them and Enter assigns the highlighted one.
+  function setAssignChipIndex(index) {
+    const chips = Array.from(assignChips.querySelectorAll('button.var-chip'));
+    assignChipIndex = chips.length ? Math.max(-1, Math.min(index, chips.length - 1)) : -1;
+    chips.forEach((chip, i) => {
+      const active = i === assignChipIndex;
+      chip.classList.toggle('is-active', active);
+      if (active) {
+        chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+  }
+
+  function stepAssignChip(direction) {
+    const chips = assignChips.querySelectorAll('button.var-chip');
+    if (chips.length === 0) {
+      return false;
+    }
+    const next = assignChipIndex < 0
+      ? (direction > 0 ? 0 : chips.length - 1)
+      : (assignChipIndex + direction + chips.length) % chips.length;
+    setAssignChipIndex(next);
+    return true;
+  }
+
   function openAssignPopover(x, y) {
     const raw = editor.value.slice(editor.selectionStart, editor.selectionEnd);
     const lead = raw.length - raw.trimStart().length;
@@ -3712,12 +3739,15 @@
       for (const negated of [false, true]) {
         const chip = el('button', `var-chip var-color-${varColor(name)}`, `${negated ? '¬' : ''}${name}`);
         chip.type = 'button';
+        chip.dataset.name = name;
+        chip.dataset.negated = String(negated);
         chip.title = negated ? `Assign as the negation of ${name}` : `Assign as ${name}`;
         chip.addEventListener('click', () => assignVar(name, negated));
         chips.append(chip);
       }
     }
     assignChips.replaceChildren(chips);
+    assignChipIndex = -1;
 
     assignPopover.hidden = false;
     assignPopover.style.left = '0px';
@@ -4317,8 +4347,29 @@
   }, true);
 
   assignInput.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      if (stepAssignChip(1)) {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      if (stepAssignChip(-1)) {
+        event.preventDefault();
+      }
+      return;
+    }
+
     if (event.key === 'Enter') {
       event.preventDefault();
+      const chip = assignChipIndex >= 0
+        ? assignChips.querySelectorAll('button.var-chip')[assignChipIndex]
+        : null;
+      if (chip) {
+        assignVar(chip.dataset.name, chip.dataset.negated === 'true');
+        return;
+      }
       const parsed = parseVarInput(assignInput.value);
       if (parsed) {
         assignVar(parsed.name, parsed.negated);
@@ -4327,6 +4378,8 @@
       }
     }
   });
+
+  assignInput.addEventListener('input', () => setAssignChipIndex(-1));
 
   formalTrigger.addEventListener('click', () => setFormalOpen(!formalOpen));
   formalClose.addEventListener('click', () => setFormalOpen(false));

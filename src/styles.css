@@ -2120,6 +2120,13 @@ button.var-chip:hover {
   background: color-mix(in srgb, var(--var, #a3a3a3) 26%, transparent);
 }
 
+.assign-chips button.var-chip.is-active {
+  background: color-mix(in srgb, var(--var, #a3a3a3) 36%, transparent);
+  border-color: var(--var, #a3a3a3);
+  box-shadow: 0 0 0 1px var(--var, #a3a3a3);
+  color: #fff;
+}
+
 .var-chip-fresh {
   --var: #e5e5e5;
   border-style: dashed;
