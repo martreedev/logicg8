@@ -1,7 +1,6 @@
 # LogicG8
 
-LogicG8 is a small desktop notepad for people who write logic. The screen stays
-dark and quiet. You type plain words and get real symbols. You can also write
+LogicG8 is a small desktop notepad for people who write logic. You can also write
 Markdown, sketch a diagram, and move between linked notes.
 
 ## Type words, get symbols
