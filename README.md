@@ -82,7 +82,8 @@ npm install
 npm start
 ```
 
-`npm run dist` builds a Windows installer into `dist/`.
+`npm run dist` builds a Windows installer into `dist/`. `npm run screenshots`
+retakes the pictures in this README.
 
 ## License
 

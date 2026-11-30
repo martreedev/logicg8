@@ -167,6 +167,7 @@ async function run() {
   });
 
   console.log('loading');
+  await window.webContents.session.clearStorageData({ storages: ['localstorage'] });
   await window.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
   await wait(700);
   console.log('loaded');
@@ -1122,7 +1123,7 @@ async function run() {
   if (drawResult.tabsAfter !== drawResult.tabsBefore + 1) failures.push('Draw mode did not open a new tab');
   if (drawResult.tabLabel !== 'Drawing') failures.push(`drawing tab label is "${drawResult.tabLabel}"`);
   if (drawResult.canvasSize[0] !== 1400 || drawResult.canvasSize[1] !== 900) failures.push(`drawing canvas is ${drawResult.canvasSize.join('x')}`);
-  if (drawResult.paperColor !== 'rgb(0, 0, 0)') failures.push(`drawing paper is "${drawResult.paperColor}" instead of black`);
+  if (drawResult.paperColor !== 'rgb(12, 11, 10)') failures.push(`drawing paper is "${drawResult.paperColor}" instead of the amber paper`);
   if (!drawResult.editorHidden) failures.push('the text editor is visible in draw mode');
   if (!drawResult.markdownToggleHidden) failures.push('the Markdown toggle is visible in draw mode');
   if (drawResult.undoHidden) failures.push('the undo button is missing from the draw toolbar');

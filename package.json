@@ -11,6 +11,7 @@
     "smoke:draw": "electron scripts/draw-check.js",
     "check:formalize": "node scripts/formalize-check.js",
     "theme:amber": "node scripts/build-amber-theme.js",
+    "screenshots": "electron scripts/capture-screenshots.js",
     "pack": "electron-builder --win --dir",
     "dist": "electron-builder --win",
     "dist:publish": "node scripts/publish.js"

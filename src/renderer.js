@@ -190,7 +190,7 @@
     lineHeight: 1.65,
     letterSpacing: 0,
     convertShortcut: 'Shift+Enter',
-    theme: 'default'
+    theme: 'amber'
   };
 
   const THEMES = ['default', 'amber'];
