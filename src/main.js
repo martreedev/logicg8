@@ -23,6 +23,11 @@ const UPDATE_DOWNLOAD_TIMEOUT = 10 * 60 * 1000;
 // escape hatch for looking at it without packaging the app.
 const SHOW_SPLASH = app.isPackaged || process.env.LOGICG8_SHOW_SPLASH === '1';
 
+// Opening a file from Explorer while LogicG8 is already running launches a
+// second process. Only the first process keeps running; the newcomer hands its
+// file to the open window (as a new tab) and exits before its update check.
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
 // Closing the window is a two-step dance with the renderer: the first close
 // request is cancelled so the renderer can ask about unsaved tabs, and the
 // renderer calls back to either finish or abandon the quit.
@@ -56,17 +61,30 @@ function isOpenablePath(filePath) {
   return isTextPath(filePath) || isImagePath(filePath);
 }
 
-// A file passed on the command line (for example "LogicG8.exe notes.md")
-// opens as soon as the window is ready.
-function collectStartupPaths(argv) {
+// Files passed on the command line (for example "LogicG8.exe notes.md") open
+// as soon as the window is ready. Running from source passes the project
+// folder as an argument too, so that one is ignored.
+function openablePathsFromArgv(argv) {
+  const appPath = path.resolve(app.getAppPath());
+  const paths = [];
+
   for (const argument of argv.slice(1)) {
     if (!argument || argument.startsWith('-') || !path.isAbsolute(argument)) {
       continue;
     }
+    if (path.resolve(argument) === appPath) {
+      continue;
+    }
     if (isOpenablePath(argument)) {
-      pendingOpenPaths.push(argument);
+      paths.push(argument);
     }
   }
+
+  return paths;
+}
+
+function collectStartupPaths(argv) {
+  pendingOpenPaths.push(...openablePathsFromArgv(argv));
 }
 
 async function readTextFile(filePath) {
@@ -334,6 +352,54 @@ function createWindow() {
   });
 }
 
+// Brings the running window forward without stealing the launch from a splash
+// that is still checking for updates.
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    return;
+  }
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+// Opens files handed over by a second launch in the existing window. If the
+// renderer is still loading, the paths are sent once it can receive them; if
+// there is no window yet they wait in the startup queue.
+function openPathsInWindow(filePaths) {
+  focusMainWindow();
+
+  if (!filePaths || filePaths.length === 0) {
+    return;
+  }
+
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    pendingOpenPaths.push(...filePaths);
+    return;
+  }
+
+  const send = () => {
+    for (const filePath of filePaths) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('file:open-path', filePath);
+      } else {
+        pendingOpenPaths.push(filePath);
+      }
+    }
+  };
+
+  if (mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.once('did-finish-load', send);
+  } else {
+    send();
+  }
+}
+
 // The renderer says the app may close (nothing unsaved, changes discarded, or
 // everything saved).
 ipcMain.handle('app:close', () => {
@@ -558,52 +624,54 @@ app.on('open-file', (event, filePath) => {
   if (!isOpenablePath(filePath)) {
     return;
   }
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    pendingOpenPaths.push(filePath);
-    return;
-  }
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
-  }
-  mainWindow.focus();
-  mainWindow.webContents.send('file:open-path', filePath);
+  openPathsInWindow([filePath]);
 });
 
-app.whenReady().then(async () => {
-  nativeTheme.themeSource = 'dark';
-  collectStartupPaths(process.argv);
-
-  createWindow();
-
-  if (SHOW_SPLASH) {
-    createSplashWindow();
-    // A broken splash must never keep the app from opening.
-    await withTimeout(splashReady, 3000).catch(() => {});
-  }
-
-  const restartingForUpdate = SHOW_SPLASH
-    ? await installUpdateIfAvailable()
-    : false;
-
-  if (restartingForUpdate) {
-    // If the installer could not take over, do not leave the user staring at
-    // the splash forever.
-    setTimeout(() => {
-      closeApproved = false;
-      revealApp();
-    }, 20000);
-    return;
-  }
-
-  await revealApp();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-      revealApp();
-    }
+if (!hasSingleInstanceLock) {
+  // Another LogicG8 is already running; it received this launch's file paths
+  // and will open them in its window. Quit before the update check.
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    openPathsInWindow(openablePathsFromArgv(argv));
   });
-});
+
+  app.whenReady().then(async () => {
+    nativeTheme.themeSource = 'dark';
+    collectStartupPaths(process.argv);
+
+    createWindow();
+
+    if (SHOW_SPLASH) {
+      createSplashWindow();
+      // A broken splash must never keep the app from opening.
+      await withTimeout(splashReady, 3000).catch(() => {});
+    }
+
+    const restartingForUpdate = SHOW_SPLASH
+      ? await installUpdateIfAvailable()
+      : false;
+
+    if (restartingForUpdate) {
+      // If the installer could not take over, do not leave the user staring at
+      // the splash forever.
+      setTimeout(() => {
+        closeApproved = false;
+        revealApp();
+      }, 20000);
+      return;
+    }
+
+    await revealApp();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+        revealApp();
+      }
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

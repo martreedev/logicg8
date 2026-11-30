@@ -189,8 +189,11 @@
     fontSize: 16,
     lineHeight: 1.65,
     letterSpacing: 0,
-    convertShortcut: 'Shift+Enter'
+    convertShortcut: 'Shift+Enter',
+    theme: 'default'
   };
+
+  const THEMES = ['default', 'amber'];
 
   const BRACKET_PAIRS = { '(': ')', '[': ']', '{': '}' };
   const BRACKET_CLOSERS = new Set(Object.values(BRACKET_PAIRS));
@@ -250,6 +253,7 @@
   const keywordList = document.getElementById('keywordList');
   const keywordCount = document.getElementById('keywordCount');
   const fontFamily = document.getElementById('fontFamily');
+  const themeSelect = document.getElementById('themeSelect');
   const fontWeight = document.getElementById('fontWeight');
   const fontSize = document.getElementById('fontSize');
   const fontSizeValue = document.getElementById('fontSizeValue');
@@ -406,6 +410,9 @@
       if (typeof saved.convertShortcut === 'string' && saved.convertShortcut.trim()) {
         result.convertShortcut = saved.convertShortcut.trim();
       }
+      if (THEMES.includes(saved.theme)) {
+        result.theme = saved.theme;
+      }
 
       return result;
     } catch {
@@ -486,6 +493,12 @@
     root.style.setProperty('--editor-line-height', String(settings.lineHeight));
     root.style.setProperty('--editor-weight', settings.fontWeight);
     root.style.setProperty('--editor-spacing', `${settings.letterSpacing}px`);
+    if (settings.theme === 'default') {
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = settings.theme;
+    }
+    themeSelect.value = settings.theme;
 
     syncFontControls();
     syncShortcutControls();
@@ -1600,8 +1613,11 @@
       return;
     }
     try {
-      const result = await window.mardraw.takePendingOpen();
-      if (result && result.path) {
+      for (;;) {
+        const result = await window.mardraw.takePendingOpen();
+        if (!result || !result.path) {
+          break;
+        }
         openResultInTab(result);
       }
     } catch {
@@ -4101,6 +4117,21 @@
 
     const key = event.key.toLowerCase();
 
+    // Testing-only chord: Ctrl+Shift+J then K hides the misspelling squiggles.
+    // Not saved, so the underline is back on every time the app opens.
+    if (event.shiftKey && key === 'j') {
+      event.preventDefault();
+      spellSquiggleChordAt = Date.now();
+      return;
+    }
+    if (event.shiftKey && key === 'k' && Date.now() - spellSquiggleChordAt < 1500) {
+      event.preventDefault();
+      spellSquiggleChordAt = 0;
+      const off = document.body.classList.toggle('spellcheck-squiggles-off');
+      showToast(off ? 'Spelling underline off (testing)' : 'Spelling underline on', 1400);
+      return;
+    }
+
     if (key === 'f') {
       event.preventDefault();
       openFind();
@@ -4242,6 +4273,8 @@
     contextMenu.hidden = true;
     contextMenuState = null;
   }
+
+  let spellSquiggleChordAt = 0;
 
   function showContextMenu(x, y, link, spell, varSpan) {
     const spellSection = contextMenu.querySelector('.context-menu-spell');
@@ -4397,8 +4430,10 @@
   fontSize.addEventListener('input', () => updateSetting('fontSize', Number(fontSize.value)));
   lineHeight.addEventListener('input', () => updateSetting('lineHeight', Number(lineHeight.value)));
   letterSpacing.addEventListener('input', () => updateSetting('letterSpacing', Number(letterSpacing.value)));
+  themeSelect.addEventListener('change', () => updateSetting('theme', themeSelect.value));
   resetFont.addEventListener('click', () => {
-    settings = { ...DEFAULT_SETTINGS };
+    // Resetting the font leaves the chosen color theme alone.
+    settings = { ...DEFAULT_SETTINGS, theme: settings.theme };
     saveSettings();
     applySettings();
     showToast('Font settings reset', 1000);

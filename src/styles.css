@@ -308,6 +308,35 @@ button {
   transform: rotate(180deg);
 }
 
+.theme-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.theme-select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 22px;
+  outline: none;
+}
+
+.theme-select:focus-visible {
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+.theme-select option {
+  background: #121212;
+  color: #dedede;
+}
+
+.theme-picker .chevron {
+  position: absolute;
+  right: 6px;
+  color: #bcbcbc;
+  pointer-events: none;
+}
+
 .tabbar {
   display: flex;
   flex: 0 0 auto;
@@ -577,6 +606,14 @@ button {
 
 .misspelled.misspelled-pending:not(.logic-link) {
   text-decoration: none;
+}
+
+body.spellcheck-squiggles-off .misspelled:not(.logic-link) {
+  text-decoration: none;
+}
+
+body.spellcheck-squiggles-off .misspelled.logic-link {
+  text-decoration: underline dotted rgba(125, 211, 252, 0.75);
 }
 
 .modal-square {
