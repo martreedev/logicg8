@@ -1,0 +1,1 @@
+- Highlight text and press Tab: the selected lines now indent instead of the selection being replaced with a single tab, like a code editor. Shift+Tab outdents. With nothing selected, Tab still autocompletes keywords, or inserts a tab when editing Markdown.

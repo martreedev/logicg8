@@ -197,6 +197,9 @@
 
   const BRACKET_PAIRS = { '(': ')', '[': ']', '{': '}' };
   const BRACKET_CLOSERS = new Set(Object.values(BRACKET_PAIRS));
+  // Tab indents whole lines when there is a selection, matching a code editor.
+  const INDENT_UNIT = '\t';
+  const OUTDENT_SPACE_LIMIT = 4;
   const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta']);
   const RESERVED_SHORTCUTS = new Set(['Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+O', 'Ctrl+N', 'Ctrl+F', 'Ctrl+=', 'Ctrl+-', 'Ctrl+W', 'Ctrl+Shift+M', 'Shift+ArrowDown', 'Shift+ArrowUp']);
 
@@ -2434,6 +2437,94 @@
     return true;
   }
 
+  // Indents (or outdents) every line touched by the selection, like a code
+  // editor. The selection is kept over the same characters afterwards.
+  function indentSelectedLines(direction) {
+    const value = editor.value;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+
+    const blockStart = value.lastIndexOf('\n', start - 1) + 1;
+    // When the selection stops right after a line break, leave the next line out.
+    let blockEnd;
+    if (end > start && value[end - 1] === '\n') {
+      blockEnd = end - 1;
+    } else {
+      const nextBreak = value.indexOf('\n', end);
+      blockEnd = nextBreak === -1 ? value.length : nextBreak;
+    }
+
+    const block = value.slice(blockStart, blockEnd);
+    const lines = block.split('\n');
+
+    const lineAndColumn = (position) => {
+      const before = block.slice(0, position - blockStart);
+      const lastBreak = before.lastIndexOf('\n');
+      return {
+        line: before.split('\n').length - 1,
+        column: position - blockStart - (lastBreak + 1)
+      };
+    };
+
+    const startPoint = lineAndColumn(start);
+    const endPoint = lineAndColumn(end);
+
+    const removed = [];
+    const nextLines = lines.map((line) => {
+      if (direction === 'indent') {
+        removed.push(0);
+        return INDENT_UNIT + line;
+      }
+      if (line.startsWith('\t')) {
+        removed.push(1);
+        return line.slice(1);
+      }
+      let spaces = 0;
+      while (spaces < OUTDENT_SPACE_LIMIT && line[spaces] === ' ') {
+        spaces += 1;
+      }
+      removed.push(spaces);
+      return line.slice(spaces);
+    });
+
+    const nextBlock = nextLines.join('\n');
+    if (nextBlock === block) {
+      return;
+    }
+
+    const lineStarts = [];
+    let cursor = 0;
+    for (const line of nextLines) {
+      lineStarts.push(cursor);
+      cursor += line.length + 1;
+    }
+
+    const mapColumn = (lineIndex, column) => {
+      const next = direction === 'indent'
+        ? column + 1
+        : Math.max(0, column - removed[lineIndex]);
+      return Math.min(Math.max(0, next), nextLines[lineIndex].length);
+    };
+
+    const mapPosition = (position, point) => {
+      // Positions past the block (a selection ending right after the final
+      // line break) shift by however much the block grew or shrank.
+      if (position > blockEnd) {
+        return position + (nextBlock.length - block.length);
+      }
+      return blockStart + lineStarts[point.line] + mapColumn(point.line, point.column);
+    };
+
+    const nextStart = mapPosition(start, startPoint);
+    const nextEnd = mapPosition(end, endPoint);
+
+    replaceRange(blockStart, blockEnd, nextBlock);
+    editor.setSelectionRange(nextStart, nextEnd);
+    rememberSelection();
+    updateStatus();
+    renderHighlights();
+  }
+
   function replaceRange(start, end, replacement) {
     const max = editor.value.length;
     const safeStart = Math.max(0, Math.min(start, max));
@@ -3972,6 +4063,28 @@
       return;
     }
 
+    // Tab indents (Shift+Tab outdents) the selected lines instead of replacing
+    // the selection, as in a code editor. With no selection, Tab keeps its
+    // usual insert/autocomplete behavior.
+    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (editor.selectionStart !== editor.selectionEnd || event.shiftKey) {
+        event.preventDefault();
+        indentSelectedLines(event.shiftKey ? 'outdent' : 'indent');
+        return;
+      }
+      if (!activeTabIsMarkdown()) {
+        event.preventDefault();
+        const suggestion = getAutocompleteSuggestion();
+        if (suggestion) {
+          replaceRange(suggestion.end, suggestion.end, suggestion.suffix);
+          showToast(`Completed ${suggestion.keyword}`, 900);
+        } else {
+          replaceRange(editor.selectionStart, editor.selectionEnd, INDENT_UNIT);
+        }
+      }
+      return;
+    }
+
     if (activeTabIsMarkdown()) {
       // Markdown files stay plain text: no keyword conversion, arrow
       // expansion, or sub/superscript markers while editing them.
@@ -4036,17 +4149,6 @@
       updateStatus();
       renderHighlights();
       return;
-    }
-
-    if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      event.preventDefault();
-      const suggestion = getAutocompleteSuggestion();
-      if (suggestion) {
-        replaceRange(suggestion.end, suggestion.end, suggestion.suffix);
-        showToast(`Completed ${suggestion.keyword}`, 900);
-      } else {
-        replaceRange(editor.selectionStart, editor.selectionEnd, '\t');
-      }
     }
   });
 

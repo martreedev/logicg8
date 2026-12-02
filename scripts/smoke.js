@@ -352,6 +352,32 @@ async function run() {
       const completedForE = editor.value;
       console.log('[smoke] autocomplete', ghostAfterNe, completedNe, ghostAfterForE, completedForE);
 
+      // Tab with a selection indents the selected lines instead of replacing them.
+      editor.focus();
+      editor.value = 'first\\nsecond\\nthird';
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      const tabSelectionStart = editor.value.indexOf('second');
+      editor.setSelectionRange(tabSelectionStart, tabSelectionStart + 6);
+      editor.dispatchEvent(new Event('select'));
+      editor.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        code: 'Tab',
+        bubbles: true,
+        cancelable: true
+      }));
+      const indentedSelection = editor.value;
+      const indentedSelectionStart = editor.selectionStart;
+      const indentedSelectionEnd = editor.selectionEnd;
+      editor.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        code: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true
+      }));
+      const outdentedSelection = editor.value;
+      console.log('[smoke] indent', indentedSelection, indentedSelectionStart, indentedSelectionEnd, outdentedSelection);
+
       document.getElementById('shortcutTrigger').click();
       document.getElementById('shortcutSet').click();
       document.dispatchEvent(new KeyboardEvent('keydown', {
@@ -483,6 +509,10 @@ async function run() {
         completedNe,
         ghostAfterForE,
         completedForE,
+        indentedSelection,
+        indentedSelectionStart,
+        indentedSelectionEnd,
+        outdentedSelection,
         shortcutLabel,
         shortcutStatus,
         customShortcutConversion,
@@ -1045,6 +1075,9 @@ async function run() {
   if (result.completedNe !== 'necessary') failures.push('Tab did not complete "ne" to "necessary"');
   if (result.ghostAfterForE !== 'very') failures.push('autocomplete ghost for "for e" is wrong');
   if (result.completedForE !== 'for every') failures.push('Tab did not complete "for e" to "for every"');
+  if (result.indentedSelection !== 'first\n\tsecond\nthird') failures.push('Tab did not indent the selected line');
+  if (result.indentedSelectionStart !== 7 || result.indentedSelectionEnd !== 13) failures.push('indenting did not keep the selection over the text');
+  if (result.outdentedSelection !== 'first\nsecond\nthird') failures.push('Shift+Tab did not outdent the selected line');
   if (result.shortcutLabel !== 'Shift + F') failures.push('shortcut capture did not store Shift+F');
   if (!result.shortcutStatus.startsWith('Shift + F')) failures.push('status hint did not update for custom shortcut');
   if (result.customShortcutConversion !== '∧') failures.push('custom shortcut did not convert "and"');
